@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tip Calculator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
+      font-family: system-ui, -apple-system, sans-serif; padding: 1rem;
+    }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes resultPop {
+      0% { transform: scale(1); background: #f0f4f8; }
+      50% { transform: scale(1.02); background: #e2eaf2; }
+      100% { transform: scale(1); background: #f0f4f8; }
+    }
+    .card {
+      background: #fff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      padding: 1.5rem 2rem; max-width: 380px; width: 100%;
+      animation: cardEnter 0.4s ease-out forwards;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: 1.25rem; color: #333; }
+    label { display: block; font-size: 0.9rem; color: #555; margin-bottom: 0.35rem; }
+    input[type="number"], input[type="range"] {
+      width: 100%; padding: 0.5rem; border: 1px solid #ddd; border-radius: 6px;
+      font-size: 1rem; margin-bottom: 0.75rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus { outline: none; border-color: #6b9bd1; box-shadow: 0 0 0 2px rgba(107,155,209,0.3); }
+    input[type="range"] { padding: 0; accent-color: #6b9bd1; }
+    .tip-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; }
+    .tip-row input[type="number"] { flex: 0 0 80px; margin-bottom: 0; }
+    .presets { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .presets button {
+      flex: 1; min-width: 70px; padding: 0.5rem; border: 1px solid #ccc; border-radius: 6px;
+      background: #f8f9fa; cursor: pointer; font-size: 0.9rem;
+      transition: background 0.2s, border-color 0.2s, transform 0.15s;
+    }
+    .presets button:hover { background: #e9ecef; border-color: #6b9bd1; transform: translateY(-1px); }
+    .presets button:active { transform: translateY(0) scale(0.98); }
+    .presets button:focus { outline: 2px solid #6b9bd1; outline-offset: 2px; }
+    #calcBtn {
+      width: 100%; padding: 0.65rem; background: #5a8bc7; color: #fff; border: none;
+      border-radius: 6px; font-size: 1rem; cursor: pointer; margin-bottom: 1rem;
+      transition: background 0.2s, transform 0.15s;
+    }
+    #calcBtn:hover { background: #4a7ab7; transform: translateY(-1px); }
+    #calcBtn:active { transform: translateY(0) scale(0.98); }
+    #calcBtn:focus { outline: 2px solid #6b9bd1; outline-offset: 2px; }
+    .preview { font-size: 0.85rem; color: #666; margin-bottom: 0.5rem; min-height: 1.2em; }
+    .results {
+      background: #f0f4f8; border-radius: 8px; padding: 1rem; margin-top: 0.5rem;
+      transition: background 0.2s;
+    }
+    .results.updated { animation: resultPop 0.35s ease-out; }
+    .results p { margin-bottom: 0.4rem; font-size: 0.95rem; }
+    .results strong { color: #333; }
+    .error { color: #c0392b; font-size: 0.9rem; margin-top: 0.5rem; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tip Calculator</h1>
+    <form id="tipForm">
+      <label for="bill">Bill Amount ($)</label>
+      <input type="number" id="bill" placeholder="0.00" step="0.01" min="0" inputmode="decimal">
+      <label>Tip Percentage</label>
+      <div class="tip-row">
+        <input type="number" id="tipPct" value="15" min="0" max="100" step="0.5">
+        <span>%</span>
+        <input type="range" id="tipSlider" min="0" max="50" value="15" step="0.5">
+      </div>
+      <div class="presets">
+        <button type="button" data-pct="10">10%</button>
+        <button type="button" data-pct="15">15%</button>
+        <button type="button" data-pct="20">20%</button>
+      </div>
+      <p class="preview" id="preview" aria-live="polite"></p>
+      <p class="error" id="error" aria-live="assertive"></p>
+      <button type="submit" id="calcBtn">Calculate</button>
+    </form>
+    <div class="results" id="results">
+      <p><strong>Tip Amount:</strong> $<span id="tipOut">0.00</span></p>
+      <p><strong>Total Amount:</strong> $<span id="totalOut">0.00</span></p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var billEl = document.getElementById('bill'), tipPct = document.getElementById('tipPct');
+      var tipSlider = document.getElementById('tipSlider'), preview = document.getElementById('preview');
+      var errorEl = document.getElementById('error'), tipOut = document.getElementById('tipOut'), totalOut = document.getElementById('totalOut');
+
+      // Sync: slider and number input must always show the same tip %
+      function fromSlider() { tipPct.value = tipSlider.value; updatePreview(); }
+      function fromInput() {
+        var v = parseFloat(tipPct.value);
+        if (isNaN(v)) return;
+        v = Math.max(0, Math.min(100, v));
+        tipPct.value = v; tipSlider.value = v;
+        updatePreview();
+      }
+      tipSlider.addEventListener('input', fromSlider);
+      tipPct.addEventListener('input', fromInput);
+
+      // Presets update both the number input and the slider
+      document.querySelectorAll('.presets button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var pct = Number(btn.getAttribute('data-pct'));
+          tipPct.value = pct; tipSlider.value = pct;
+          errorEl.textContent = ''; updatePreview();
+        });
+      });
+
+      function getValues() {
+        var b = parseFloat(billEl.value), p = parseFloat(tipPct.value);
+        return { bill: isNaN(b) ? null : b, tipPct: isNaN(p) ? null : p };
+      }
+      function showError(msg) { errorEl.textContent = msg || ''; }
+
+      // Real-time estimated tip as user types (before clicking Calculate)
+      function updatePreview() {
+        var v = getValues();
+        preview.textContent = '';
+        if (v.bill != null && v.bill > 0 && v.tipPct != null && v.tipPct >= 0)
+          preview.textContent = 'Estimated tip: $' + ((v.bill * v.tipPct) / 100).toFixed(2);
+      }
+      billEl.addEventListener('input', function () { showError(''); updatePreview(); });
+
+      // Validate then compute; show red error and skip calculation if invalid
+      function calculate(e) {
+        if (e) e.preventDefault();
+        var v = getValues();
+        showError('');
+        if (v.bill == null || v.bill <= 0) {
+          showError('Please enter a bill amount greater than 0.'); return;
+        }
+        if (v.tipPct == null || v.tipPct < 0) {
+          showError('Tip percentage must be 0 or greater.'); return;
+        }
+        var tip = (v.bill * v.tipPct) / 100;
+        tipOut.textContent = tip.toFixed(2);
+        totalOut.textContent = (v.bill + tip).toFixed(2);
+        var res = document.getElementById('results');
+        res.classList.remove('updated');
+        res.offsetHeight;
+        res.classList.add('updated');
+      }
+      document.getElementById('tipForm').addEventListener('submit', calculate);
+    })();
+  </script>
+</body>
+</html>
